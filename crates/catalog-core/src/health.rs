@@ -23,7 +23,7 @@
 //! - **A service** is alive when any login host is, dead when every one is, and
 //!   unknown otherwise, including when it lists none.
 
-use chrono::{DateTime, Duration, Utc};
+use crate::time::{days, hours, parse_rfc3339, rfc3339_secs, SignedDuration, Timestamp};
 
 use crate::model::{BrokenLink, Health, HealthStatus, HostHealth};
 
@@ -49,8 +49,8 @@ pub enum Outcome {
 }
 
 /// Record one check on a host. A success clears the run of failures.
-pub fn observe(h: &mut HostHealth, at: DateTime<Utc>, outcome: Outcome) {
-    let at_s = at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+pub fn observe(h: &mut HostHealth, at: Timestamp, outcome: Outcome) {
+    let at_s = rfc3339_secs(at);
     match outcome {
         Outcome::Answered => {
             h.last_ok = Some(at_s.clone());
@@ -75,15 +75,13 @@ pub fn observe(h: &mut HostHealth, at: DateTime<Utc>, outcome: Outcome) {
     h.checked_at = Some(at_s);
 }
 
-fn parse(t: &Option<String>) -> Option<DateTime<Utc>> {
-    t.as_deref()
-        .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
-        .map(|t| t.with_timezone(&Utc))
+fn parse(t: &Option<String>) -> Option<Timestamp> {
+    t.as_deref().and_then(|t| parse_rfc3339(t).ok())
 }
 
 /// A host's status as of `now`.
-pub fn host_status(h: &HostHealth, now: DateTime<Utc>) -> HealthStatus {
-    let recent = parse(&h.last_ok).is_some_and(|t| now - t <= Duration::days(ALIVE_FOR_DAYS));
+pub fn host_status(h: &HostHealth, now: Timestamp) -> HealthStatus {
+    let recent = parse(&h.last_ok).is_some_and(|t| now.duration_since(t) <= days(ALIVE_FOR_DAYS));
     if h.failure.is_none() && recent {
         return HealthStatus::Alive;
     }
@@ -91,10 +89,10 @@ pub fn host_status(h: &HostHealth, now: DateTime<Utc>) -> HealthStatus {
         return HealthStatus::Dead;
     }
     let span = match (parse(&h.first_failed), parse(&h.checked_at)) {
-        (Some(first), Some(last)) => last - first,
-        _ => Duration::zero(),
+        (Some(first), Some(last)) => last.duration_since(first),
+        _ => SignedDuration::ZERO,
     };
-    if h.failures_in_a_row >= DEAD_AFTER_FAILURES && span >= Duration::hours(DEAD_AFTER_HOURS) {
+    if h.failures_in_a_row >= DEAD_AFTER_FAILURES && span >= hours(DEAD_AFTER_HOURS) {
         HealthStatus::Dead
     } else {
         HealthStatus::Unknown
@@ -105,7 +103,7 @@ pub fn host_status(h: &HostHealth, now: DateTime<Utc>) -> HealthStatus {
 pub fn service_health(
     mut hosts: Vec<HostHealth>,
     broken_links: Vec<BrokenLink>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Health {
     for h in &mut hosts {
         h.status = host_status(h, now);
@@ -139,12 +137,8 @@ pub fn status(s: &crate::model::Service) -> HealthStatus {
 mod tests {
     use super::*;
 
-    fn t(day: i64, hour: i64) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-11-01T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc)
-            + Duration::days(day)
-            + Duration::hours(hour)
+    fn t(day: i64, hour: i64) -> Timestamp {
+        parse_rfc3339("2026-11-01T00:00:00Z").unwrap() + days(day) + hours(hour)
     }
 
     fn fail(kind: &str, evidence: bool) -> Outcome {

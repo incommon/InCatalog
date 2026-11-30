@@ -456,12 +456,12 @@ mod tests {
     /// its `url`, update it in `data/regions.json`, and set `checked` to today.
     #[test]
     fn every_list_was_checked_within_its_limit() {
-        let today = chrono::Utc::now().date_naive();
+        let today = crate::time::today();
         for r in REGIONS.iter() {
-            let checked = chrono::NaiveDate::parse_from_str(&r.checked, "%Y-%m-%d")
+            let checked = crate::time::Date::strptime("%Y-%m-%d", &r.checked)
                 .unwrap_or_else(|e| panic!("{}: checked {:?}: {e}", r.key, r.checked));
             assert!(
-                (today - checked).num_days() <= r.kind.recheck_days(),
+                checked.until(today).unwrap().get_days() as i64 <= r.kind.recheck_days(),
                 "{} was last checked on {}, more than {} days ago; recheck it against {}",
                 r.key,
                 r.checked,

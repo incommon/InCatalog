@@ -102,7 +102,7 @@ pub async fn aggregate(http: &reqwest::Client, url: &str, file: &Path) -> Result
             last_modified,
             sha256: hex::encode(hasher.finalize()),
             bytes,
-            fetched_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            fetched_at: catalog_core::time::rfc3339_secs(catalog_core::time::Timestamp::now()),
         };
         tokio::fs::write(meta_path(file), serde_json::to_vec_pretty(&m)?).await?;
         tracing::info!(url, bytes, "downloaded");

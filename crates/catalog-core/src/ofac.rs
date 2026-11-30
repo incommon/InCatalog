@@ -229,9 +229,9 @@ pub fn parse_list<R: BufRead>(reader: R) -> Result<Parsed> {
 
 /// `10/28/2026` → `2026-10-28`.
 fn us_date(s: &str) -> Option<String> {
-    chrono::NaiveDate::parse_from_str(s, "%m/%d/%Y")
+    crate::time::Date::strptime("%m/%d/%Y", s)
         .ok()
-        .map(|d| d.format("%Y-%m-%d").to_string())
+        .map(|d| d.strftime("%Y-%m-%d").to_string())
 }
 
 /// Legal forms ignored at the end of a name, after punctuation is gone: `CO., LTD.`

@@ -43,8 +43,8 @@ use std::time::Duration;
 use anyhow::{bail, Result};
 use catalog_claude::Claude;
 use catalog_core::model::{DiscoveredLogo, LogoBox, Service};
+use catalog_core::time::{days, hours, rfc3339_secs, Timestamp};
 use catalog_store::Location;
-use chrono::{DateTime, Utc};
 use futures::stream::{self, StreamExt};
 use hickory_resolver::config::LookupIpStrategy;
 use hickory_resolver::net::runtime::TokioRuntimeProvider;
@@ -360,7 +360,7 @@ struct Check {
     /// `ok`, `broken`, or `unknown`.
     status: String,
     detail: String,
-    checked_at: DateTime<Utc>,
+    checked_at: Timestamp,
     /// Measured when the image was last fetched in full. Entries cached before logos
     /// were measured have `measured: false`, so they are fetched once more.
     #[serde(default)]
@@ -377,7 +377,7 @@ struct Site {
     /// `found`, `none`, or `error`.
     outcome: String,
     detail: String,
-    checked_at: DateTime<Utc>,
+    checked_at: Timestamp,
     /// As on [`Check`]: a logo found before logos were measured is measured once,
     /// without looking the site up again.
     #[serde(default)]
@@ -387,16 +387,16 @@ struct Site {
 }
 
 impl Check {
-    fn fresh(&self, now: DateTime<Utc>) -> bool {
+    fn fresh(&self, now: Timestamp) -> bool {
         if self.status == "ok" && !self.measured {
             return false;
         }
-        let days = match self.status.as_str() {
+        let ttl_days = match self.status.as_str() {
             "ok" => 14,
             "broken" => 7,
             _ => 3,
         };
-        now - self.checked_at < chrono::Duration::days(days)
+        now.duration_since(self.checked_at) < days(ttl_days)
     }
 }
 
@@ -405,19 +405,19 @@ impl Site {
         (self.outcome == "error").then(|| Failure::of(&self.detail))
     }
 
-    fn fresh(&self, now: DateTime<Utc>) -> bool {
+    fn fresh(&self, now: Timestamp) -> bool {
         let ttl = match self.outcome.as_str() {
-            "found" => chrono::Duration::days(30),
-            "none" => chrono::Duration::days(14),
-            _ if self.failure().is_some_and(Failure::transient) => chrono::Duration::hours(6),
-            _ => chrono::Duration::days(3),
+            "found" => days(30),
+            "none" => days(14),
+            _ if self.failure().is_some_and(Failure::transient) => hours(6),
+            _ => days(3),
         };
-        now - self.checked_at < ttl
+        now.duration_since(self.checked_at) < ttl
     }
 }
 
 pub async fn enrich(services: &mut [Service], opts: Options) -> Result<Report> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut cache: Cache = match opts.cache.read(None).await {
         Ok(Some(blob)) => serde_json::from_slice(&blob.bytes).unwrap_or_default(),
         _ => Cache::default(),
@@ -459,7 +459,7 @@ pub async fn enrich(services: &mut [Service], opts: Options) -> Result<Report> {
                 let check = Check {
                     status: status.into(),
                     detail,
-                    checked_at: Utc::now(),
+                    checked_at: Timestamp::now(),
                     measured: status == "ok",
                     art_box,
                 };
@@ -598,9 +598,7 @@ pub async fn enrich(services: &mut [Service], opts: Options) -> Result<Report> {
                 url: logo.clone(),
                 page: site.page.clone(),
                 chosen_by: site.chosen_by.clone().unwrap_or_default(),
-                found_at: site
-                    .checked_at
-                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                found_at: rfc3339_secs(site.checked_at),
                 art_box: site.logo_box,
             });
             report.services_given_website_logo += 1;
@@ -666,7 +664,7 @@ where
 fn without_logo(
     services: &[Service],
     sites: &BTreeMap<String, Site>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> (BTreeMap<String, usize>, usize) {
     let mut by: BTreeMap<String, usize> = BTreeMap::new();
     let mut broken = 0;
@@ -721,7 +719,7 @@ async fn lookup(http: &reqwest::Client, claude: &Claude, page: &str, org: &str) 
         chosen_by,
         outcome: outcome.into(),
         detail,
-        checked_at: Utc::now(),
+        checked_at: Timestamp::now(),
     };
     // Try the page over HTTPS first; many metadata URLs still say http://.
     let https = page.replacen("http://", "https://", 1);
@@ -1397,13 +1395,13 @@ mod tests {
             chosen_by: None,
             outcome: outcome.into(),
             detail: detail.into(),
-            checked_at: Utc::now() - chrono::Duration::hours(hours_ago),
+            checked_at: Timestamp::now() - hours(hours_ago),
         }
     }
 
     #[test]
     fn transient_failures_are_retried_within_hours() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let dns = "client error (Connect): dns error: failed to lookup address information";
         assert!(site("error", dns, 5).fresh(now));
         assert!(!site("error", dns, 7).fresh(now));
@@ -1738,7 +1736,7 @@ mod tests {
             svc("https://g/", None, true),
             with_logo,
         ];
-        let (by, broken) = without_logo(&services, &sites, Utc::now());
+        let (by, broken) = without_logo(&services, &sites, Timestamp::now());
         let want: BTreeMap<String, usize> = [
             ("dns", 2),
             ("http", 1),
