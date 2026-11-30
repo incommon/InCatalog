@@ -9,6 +9,8 @@ section must be written before it is cut.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-11-30
+
 ### Changed
 
 - **Dates and times use `jiff`, not `chrono`.** RustSec marked `chrono` unmaintained
@@ -430,7 +432,8 @@ section must be written before it is cut.
   attributes, and a static web front end. It runs locally with `make dev` and in AWS
   as two Lambda functions from one container image.
 
-[Unreleased]: https://github.com/incommon/InCatalog/compare/v0.5.2...develop
+[Unreleased]: https://github.com/incommon/InCatalog/compare/v0.5.3...develop
+[0.5.3]: https://github.com/incommon/InCatalog/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/incommon/InCatalog/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/incommon/InCatalog/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/incommon/InCatalog/compare/v0.4.5...v0.5.0
