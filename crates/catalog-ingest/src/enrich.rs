@@ -29,8 +29,8 @@ use catalog_claude::{Claude, Request};
 use catalog_core::categories;
 use catalog_core::federations::normalize_reg_auth;
 use catalog_core::model::{Enrichment, Federation, LangMap, Service};
+use catalog_core::time::{hours, rfc3339_secs, Timestamp};
 use catalog_store::Location;
-use chrono::{DateTime, Utc};
 use futures::stream::{self, StreamExt};
 
 use crate::budget::Deadline;
@@ -116,7 +116,7 @@ struct Entry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Pending {
     id: String,
-    submitted_at: DateTime<Utc>,
+    submitted_at: Timestamp,
     /// custom_id (the service's catalog ID) → (entityID, input hash).
     items: BTreeMap<String, (String, String)>,
 }
@@ -181,7 +181,7 @@ pub async fn enrich(
                 tracing::info!(%id, items = items.len(), "adopting summary batch");
                 cache.pending = Some(Pending {
                     id: id.clone(),
-                    submitted_at: Utc::now(),
+                    submitted_at: Timestamp::now(),
                     items,
                 });
             }
@@ -231,7 +231,7 @@ pub async fn enrich(
             },
             Ok(status) => {
                 // Batches finish within 24 hours or expire; give up on one well past that.
-                if Utc::now() - pending.submitted_at > chrono::Duration::hours(30) {
+                if Timestamp::now().duration_since(pending.submitted_at) > hours(30) {
                     tracing::warn!(id = %pending.id, %status, "abandoning a batch that never ended");
                     cache.pending = None;
                 } else {
@@ -340,7 +340,7 @@ pub async fn enrich(
                         tracing::info!(%id, requests = requests.len(), "submitted summary batch");
                         cache.pending = Some(Pending {
                             id: id.clone(),
-                            submitted_at: Utc::now(),
+                            submitted_at: Timestamp::now(),
                             items: take
                                 .iter()
                                 .map(|&i| {
@@ -558,7 +558,7 @@ pub(crate) fn validate(v: Value, model: String) -> Result<Enrichment> {
         environment,
         basis,
         model,
-        generated_at: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        generated_at: rfc3339_secs(Timestamp::now()),
     })
 }
 
@@ -889,7 +889,8 @@ mod runs {
             .into_iter()
             .map(|s| (s.id, json!([s.entity_id, "old-hash"])))
             .collect();
-        let pending = json!({"id": "msgbatch_api", "submitted_at": Utc::now(), "items": items});
+        let pending =
+            json!({"id": "msgbatch_api", "submitted_at": Timestamp::now(), "items": items});
         std::fs::write(
             &path,
             json!({"entries": {}, "pending": pending}).to_string(),

@@ -509,7 +509,7 @@ async fn run(args: Args, deadline: Deadline) -> Result<serde_json::Value> {
     };
     let snapshot = Snapshot {
         schema_version: SNAPSHOT_SCHEMA_VERSION,
-        generated_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        generated_at: catalog_core::time::rfc3339_secs(catalog_core::time::Timestamp::now()),
         generator: format!("catalog-ingest {}", env!("CARGO_PKG_VERSION")),
         sources: infos,
         federations,
@@ -564,9 +564,8 @@ fn check_valid_until(
         warnings.push(format!("{url} has no validUntil"));
         return Ok(());
     };
-    let t =
-        chrono::DateTime::parse_from_rfc3339(v).with_context(|| format!("bad validUntil {v}"))?;
-    if t < chrono::Utc::now() {
+    let t = catalog_core::time::parse_rfc3339(v).with_context(|| format!("bad validUntil {v}"))?;
+    if t < catalog_core::time::Timestamp::now() {
         let msg = format!("{url} expired at {v}");
         if !allow {
             bail!("{msg}; refusing to publish (use --allow-expired to override)");

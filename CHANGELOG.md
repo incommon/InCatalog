@@ -9,6 +9,28 @@ section must be written before it is cut.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-11-30
+
+### Changed
+
+- **Dates and times use `jiff`, not `chrono`.** RustSec marked `chrono` unmaintained
+  (RUSTSEC-2026-0543, no fixed version), which failed the weekly security audit. Every
+  time InCatalog handles is UTC, so `jiff` 1.0.3 is built without its time zone
+  database. Nothing changes for users, API clients or operators: the snapshot, the
+  API and the caches keep the same `2026-11-30T12:34:56Z` format, and caches written
+  by earlier versions still read, so no logo, health or summary is checked again
+  because of this. (#98)
+- **Dependency updates.** `resvg` and `usvg` 0.49.0 → 0.50.0 with `svgtypes` 0.16.1 →
+  0.16.2 (#97); `anyhow` 1.0.104 → 1.0.105, `aws-sigv4` 1.6.5 → 1.6.6, `clap` and
+  `clap_derive` 4.6.7 → 4.6.9, and `syn` 3.0.9 → 3.0.10 (#96). Nothing changes for
+  users, API clients or operators: logo measuring doesn't use the bounding-box
+  methods `resvg` 0.50 changed.
+
+### Security
+
+- **`url` 2.5.8 → 2.5.9** (with `form_urlencoded` 1.2.2 → 1.2.3) fixes
+  RUSTSEC-2026-0592, a stack overflow in `Url::origin()` on nested `blob:` URLs. (#96)
+
 ## [0.5.2] - 2026-11-20
 
 ### Changed
@@ -410,7 +432,8 @@ section must be written before it is cut.
   attributes, and a static web front end. It runs locally with `make dev` and in AWS
   as two Lambda functions from one container image.
 
-[Unreleased]: https://github.com/incommon/InCatalog/compare/v0.5.2...develop
+[Unreleased]: https://github.com/incommon/InCatalog/compare/v0.5.3...develop
+[0.5.3]: https://github.com/incommon/InCatalog/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/incommon/InCatalog/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/incommon/InCatalog/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/incommon/InCatalog/compare/v0.4.5...v0.5.0
