@@ -31,8 +31,8 @@ use std::hash::BuildHasher;
 use anyhow::Result;
 use catalog_core::health::{self, Outcome};
 use catalog_core::model::{BrokenLink, HealthStatus, HostHealth, Service};
+use catalog_core::time::{hours, parse_rfc3339, rfc3339_secs, SignedDuration, Timestamp};
 use catalog_store::Location;
-use chrono::{DateTime, Duration, Utc};
 use futures::stream::{self, StreamExt};
 use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
@@ -46,10 +46,10 @@ const USER_AGENT: &str = concat!(
     ")"
 );
 /// How often a host or page that answered is checked again.
-pub const RECHECK_OK: Duration = Duration::hours(72);
+pub const RECHECK_OK: SignedDuration = hours(72);
 /// How often a failing or unclear one is: about daily, so a failure is confirmed
 /// over several days rather than several runs in one.
-pub const RECHECK_FAILING: Duration = Duration::hours(20);
+pub const RECHECK_FAILING: SignedDuration = hours(20);
 /// Checks in flight at once.
 const AT_ONCE: usize = 16;
 
@@ -93,9 +93,9 @@ struct Link {
     /// `ok`, `broken`, or `unclear`.
     status: String,
     detail: String,
-    checked_at: DateTime<Utc>,
+    checked_at: Timestamp,
     /// The first check that found it broken, in the current run of broken checks.
-    since: Option<DateTime<Utc>>,
+    since: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,7 +123,7 @@ async fn check_with(
     http: reqwest::Client,
     scheme: &'static str,
 ) -> Result<Report> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut cache: Cache = match opts.cache.read(None).await {
         Ok(Some(blob)) => serde_json::from_slice(&blob.bytes).unwrap_or_default(),
         _ => Cache::default(),
@@ -231,10 +231,7 @@ async fn check_with(
                     url,
                     kind: kind.into(),
                     detail: l.detail.clone(),
-                    since: l
-                        .since
-                        .unwrap_or(l.checked_at)
-                        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                    since: rfc3339_secs(l.since.unwrap_or(l.checked_at)),
                 })
             })
             .collect();
@@ -281,12 +278,11 @@ fn links(s: &Service) -> Vec<(String, &'static str)> {
     out
 }
 
-fn host_due_at(h: &HostHealth) -> Option<DateTime<Utc>> {
+fn host_due_at(h: &HostHealth) -> Option<Timestamp> {
     let at = h
         .checked_at
         .as_deref()
-        .and_then(|t| DateTime::parse_from_rfc3339(t).ok())?
-        .with_timezone(&Utc);
+        .and_then(|t| parse_rfc3339(t).ok())?;
     let answered = h.failure.is_none() && h.last_ok.is_some();
     Some(
         at + spread(
@@ -300,7 +296,7 @@ fn host_due_at(h: &HostHealth) -> Option<DateTime<Utc>> {
     )
 }
 
-fn link_due_at(l: &Link) -> Option<DateTime<Utc>> {
+fn link_due_at(l: &Link) -> Option<Timestamp> {
     let every = if l.status == "ok" {
         RECHECK_OK
     } else {
@@ -309,7 +305,7 @@ fn link_due_at(l: &Link) -> Option<DateTime<Utc>> {
     Some(l.checked_at + every)
 }
 
-fn due(due_at: Option<Option<DateTime<Utc>>>, now: DateTime<Utc>) -> bool {
+fn due(due_at: Option<Option<Timestamp>>, now: Timestamp) -> bool {
     match due_at.flatten() {
         Some(at) => at <= now,
         None => true,
@@ -318,7 +314,7 @@ fn due(due_at: Option<Option<DateTime<Utc>>>, now: DateTime<Utc>) -> bool {
 
 /// The interval, lengthened by up to a quarter depending on the host, so hosts first
 /// checked in one run don't all come due in the same later run.
-fn spread(key: &str, every: Duration) -> Duration {
+fn spread(key: &str, every: SignedDuration) -> SignedDuration {
     let h = key
         .bytes()
         .fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));

@@ -12,7 +12,7 @@
 use anyhow::{Context, Result};
 use catalog_core::import_filter;
 use catalog_core::model::{FilterReportInfo, Service};
-use chrono::{DateTime, SecondsFormat, Utc};
+use catalog_core::time::{parse_rfc3339, rfc3339_secs, Timestamp};
 
 /// Older than this, the report no longer describes the aggregates being read.
 const STALE_AFTER_HOURS: i64 = 48;
@@ -37,15 +37,13 @@ pub async fn attach(
         });
     match fetched {
         Ok(info) => {
-            let age = Utc::now()
-                - DateTime::parse_from_rfc3339(&info.reported_at)
-                    .map(|t| t.with_timezone(&Utc))
-                    .unwrap_or_else(|_| Utc::now());
-            if age.num_hours() > STALE_AFTER_HOURS {
+            let now = Timestamp::now();
+            let age = now.duration_since(parse_rfc3339(&info.reported_at).unwrap_or(now));
+            if age.as_hours() > STALE_AFTER_HOURS {
                 warnings.push(format!(
                     "InCommon's newest import filter report is from {}, {} hours ago; filtered services' reasons may be out of date",
                     info.reported_at,
-                    age.num_hours()
+                    age.as_hours()
                 ));
             }
             tracing::info!(?info, "import filter report");
@@ -72,14 +70,13 @@ async fn fetch_and_apply(
     let url = reqwest::Url::parse(index_url)?.join(&name)?.to_string();
     let log = crate::fetch::small(http, &url).await?;
     let report = import_filter::parse_report(&String::from_utf8_lossy(&log));
-    let reported_at = DateTime::from_timestamp(unix, 0)
-        .context("log name has no valid time")?
-        .to_rfc3339_opts(SecondsFormat::Secs, true);
+    let reported_at =
+        rfc3339_secs(Timestamp::from_second(unix).context("log name has no valid time")?);
     let applied = import_filter::apply(services, &report, &url, &reported_at);
     Ok(FilterReportInfo {
         url,
         reported_at,
-        fetched_at: Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true),
+        fetched_at: rfc3339_secs(Timestamp::now()),
         entities: report.len(),
         services_with_reason: applied.with_reason,
         services_without_reason: applied.without_reason,
@@ -136,7 +133,7 @@ mod tests {
 
     #[tokio::test]
     async fn attaches_the_newest_report() {
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         let index_url = stub(Some(index_at(now)), LOG).await;
         let (mut services, mut warnings) = (services(), Vec::new());
         let http = crate::fetch::client().unwrap();
@@ -163,7 +160,7 @@ mod tests {
 
     #[tokio::test]
     async fn warns_about_a_stale_report() {
-        let three_days_ago = Utc::now().timestamp() - 3 * 24 * 3600;
+        let three_days_ago = Timestamp::now().as_second() - 3 * 24 * 3600;
         let index_url = stub(Some(index_at(three_days_ago)), LOG).await;
         let (mut services, mut warnings) = (services(), Vec::new());
         let http = crate::fetch::client().unwrap();

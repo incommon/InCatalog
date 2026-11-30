@@ -115,7 +115,7 @@ mod tests {
                     d.entry
                 );
                 assert!(
-                    chrono::NaiveDate::parse_from_str(&d.date, "%Y-%m-%d").is_ok(),
+                    crate::time::Date::strptime("%Y-%m-%d", &d.date).is_ok(),
                     "{name}: {} date {}",
                     d.entry,
                     d.date

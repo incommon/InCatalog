@@ -24,8 +24,8 @@ use catalog_core::curation::provider_name;
 use catalog_core::federations::normalize_reg_auth;
 use catalog_core::model::{Federation, LangMap, SectorLabel, Service};
 use catalog_core::sector::{self, Sector};
+use catalog_core::time::{rfc3339_secs, Timestamp};
 use catalog_store::Location;
-use chrono::Utc;
 use futures::stream::{self, StreamExt};
 
 use crate::budget::Deadline;
@@ -352,7 +352,7 @@ fn validate(v: Value, model: String) -> Result<SectorLabel> {
         sectors,
         reason,
         model,
-        generated_at: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        generated_at: rfc3339_secs(Timestamp::now()),
     })
 }
 

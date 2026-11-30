@@ -26,8 +26,8 @@ use catalog_core::categories;
 use catalog_core::federations::normalize_reg_auth;
 use catalog_core::model::{Federation, Service, SharingLabel};
 use catalog_core::sharing::{self, Cluster, Sharing, Signals, FACTS};
+use catalog_core::time::{rfc3339_secs, Timestamp};
 use catalog_store::Location;
-use chrono::Utc;
 
 use crate::budget::Deadline;
 use futures::stream::{self, StreamExt};
@@ -359,7 +359,7 @@ fn validate(v: Value, model: String, cluster: Option<String>) -> Result<SharingL
         relied_on,
         cluster,
         model,
-        generated_at: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        generated_at: rfc3339_secs(Timestamp::now()),
     })
 }
 
